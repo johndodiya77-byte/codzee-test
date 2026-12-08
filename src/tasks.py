@@ -4,10 +4,10 @@ _tasks: list[dict] = []
 _next_id = 1
 
 
-def add_task(title: str) -> dict:
+def add_task(title: str, due_date: str | None = None) -> dict:
     """Add a task and return it. (A practice branch will add validation.)"""
     global _next_id
-    task = {"id": _next_id, "title": title, "done": False}
+    task = {"id": _next_id, "title": title, "due_date": due_date, "done": False}
     _tasks.append(task)
     _next_id += 1
     return task
