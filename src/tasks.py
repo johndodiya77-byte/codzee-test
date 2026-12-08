@@ -7,6 +7,10 @@ _next_id = 1
 def add_task(title: str) -> dict:
     """Add a task and return it. (A practice branch will add validation.)"""
     global _next_id
+    if not isinstance(title, str):
+        raise TypeError("title must be text")
+    if not title.strip() or len(title) > 120:
+        raise ValueError("title must contain 1 to 120 non-space characters")
     task = {"id": _next_id, "title": title, "done": False}
     _tasks.append(task)
     _next_id += 1
