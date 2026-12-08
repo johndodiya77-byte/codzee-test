@@ -7,6 +7,8 @@ _next_id = 1
 def add_task(title: str) -> dict:
     """Add a task and return it. (A practice branch will add validation.)"""
     global _next_id
+    if not title.strip():
+        raise ValueError("title cannot be empty")
     task = {"id": _next_id, "title": title, "done": False}
     _tasks.append(task)
     _next_id += 1
