@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review Lab · Reviewer Benchmark</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Review Lab home"><span class="brand-mark">RL</span><span>Review Lab</span></a>
+    <span class="local-badge">LOCAL PRACTICE APP</span>
+  </header>
+  <main class="page">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">CODE REVIEW TOOL COMPARISON</p>
+        <h1>Measure review quality with known test cases.</h1>
+        <p class="lede">Record what each reviewer catches, what it misses, and how useful its feedback is. Human-check every finding before scoring it.</p>
+      </div>
+      <div class="hero-count"><strong>{{ cases|length }}</strong><span>benchmark cases</span></div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="messages">{% for category, message in messages %}<p class="message {{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">01 · SCORECARD</p><h2>Reviewer results</h2></div><div class="heading-actions"><span class="muted">Higher precision and recall are better</span><a class="export-link" href="{{ url_for('export_csv') }}">Export CSV</a></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tool</th><th>Cases scored</th><th>Precision</th><th>Recall</th><th>F1</th><th>Avg. human rating</th><th>Avg. review time</th></tr></thead>
+          <tbody>
+          {% for score in scores %}
+            <tr>
+              <td><strong>{{ score.tool.name }}</strong><small>{{ score.tool.kind }}</small></td>
+              <td>{{ score.count }} / {{ cases|length }}</td>
+              <td>{% if score.precision is not none %}{{ (score.precision * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if score.recall is not none %}{{ (score.recall * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if score.f1 is not none %}{{ (score.f1 * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if score.avg_rating is not none %}{{ score.avg_rating|round(1) }} / 5{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if score.avg_duration is not none %}{{ score.avg_duration }} sec{% else %}<span class="muted">—</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">Precision treats confirmed expected/additional findings as true positives and adjudicated false alarms as false positives. Recall measures how often a tool found each case’s one registered target issue. These are only as reliable as your human labels.</p>
+    </section>
+
+    <div class="columns">
+      <section class="panel cases-panel">
+        <div class="section-heading"><div><p class="eyebrow">02 · TEST SET</p><h2>Known benchmark cases</h2></div></div>
+        <div class="case-list">
+          {% for case in cases %}
+          <article class="case-card">
+            <div class="case-top"><span class="case-key">{{ case.key }}</span><span class="severity {{ case.severity|lower }}">{{ case.severity }}</span></div>
+            <h3>{{ case.title }}</h3><p class="case-category">{{ case.category }}</p>
+            <details><summary>Show ground truth</summary><p>{{ case.target }}</p><p class="muted">{{ case.description }}</p><code>{{ case.fixture }}</code></details>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="panel form-panel">
+        <div class="section-heading"><div><p class="eyebrow">03 · HUMAN ADJUDICATION</p><h2>Record a review</h2></div></div>
+        <p class="form-intro">Open the PR, read one tool’s feedback, and label findings before checking the ground truth.</p>
+        <form action="{{ url_for('add_run') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Reviewer tool<select name="tool_id" required><option value="">Choose a tool</option>{% for tool in tools %}<option value="{{ tool.id }}">{{ tool.name }}</option>{% endfor %}</select></label>
+          <label>Benchmark case<select name="case_id" required><option value="">Choose a case</option>{% for case in cases %}<option value="{{ case.id }}">{{ case.key }} · {{ case.title }}</option>{% endfor %}</select></label>
+          <label>GitHub PR link <span class="optional">optional</span><input name="pr_url" type="url" placeholder="https://github.com/owner/repo/pull/123"></label>
+          <fieldset><legend>Did the tool find the registered target issue?</legend><label class="radio"><input type="radio" name="expected_found" value="yes" required> Yes</label><label class="radio"><input type="radio" name="expected_found" value="no"> No</label></fieldset>
+          <div class="form-grid">
+            <label>Other valid findings<input name="additional_valid" type="number" min="0" value="0" required><small>Count only after human verification</small></label>
+            <label>False alarms<input name="false_positives" type="number" min="0" value="0" required><small>Not a real defect or useful suggestion</small></label>
+            <label>Duplicate findings<input name="duplicates" type="number" min="0" value="0" required></label>
+            <label>Review time (seconds)<input name="duration_seconds" type="number" min="0" placeholder="e.g. 45"></label>
+            <label>Actionability (1–5)<select name="actionability" required><option value="">Rate it</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
+            <label>Explanation clarity (1–5)<select name="clarity" required><option value="">Rate it</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
+            <label>Severity accuracy (1–5)<select name="severity_accuracy" required><option value="">Rate it</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
+          </div>
+          <label>Notes <span class="optional">optional · no secrets or private code</span><textarea name="notes" rows="3" maxlength="2000" placeholder="What was correct, confusing, or missing?"></textarea></label>
+          <button type="submit">Save review result</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="section-heading"><div><p class="eyebrow">04 · REVIEW LOG</p><h2>Recorded results</h2></div><span class="muted">{{ runs|length }} entries</span></div>
+      {% if runs %}
+      <div class="table-wrap"><table><thead><tr><th>Tool</th><th>Case</th><th>Target found?</th><th>Extra valid</th><th>False alarms</th><th>Action / clarity / severity</th><th>PR</th><th></th></tr></thead><tbody>
+      {% for run in runs %}<tr><td>{{ run.tool.name }}</td><td><span class="case-key">{{ run.case.key }}</span><small>{{ run.case.title }}</small></td><td><span class="pill {{ 'yes' if run.expected_found else 'no' }}">{{ 'Yes' if run.expected_found else 'No' }}</span></td><td>{{ run.additional_valid }}</td><td>{{ run.false_positives }}</td><td>{{ run.actionability }} / {{ run.clarity }} / {{ run.severity_accuracy }}</td><td>{% if run.pr_url %}<a href="{{ run.pr_url }}" target="_blank" rel="noreferrer">Open PR</a>{% else %}<span class="muted">—</span>{% endif %}</td><td><form class="delete-form" action="{{ url_for('delete_run', run_id=run.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="delete" type="submit" aria-label="Delete result">Delete</button></form></td></tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}<div class="empty"><strong>No review results yet.</strong><span>Score one tool against one benchmark case to begin.</span></div>{% endif %}
+    </section>
+    <footer>Local learning tool · intentionally flawed snippets are references only · never use this app as a production review gate.</footer>
+  </main>
+</body>
+</html>
