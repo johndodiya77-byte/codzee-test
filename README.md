@@ -7,6 +7,8 @@ A deliberately small Python task-list service for learning a PR review workflow.
 - `src/tasks.py`: in-memory task functions (no server, database, or external services).
 - `tests/test_tasks.py`: standard-library unit tests.
 - `docs/PRODUCT_TOUR.md`: a guided Codzee product tour and mentor-ready notes.
+- `docs/REVIEWER_BENCHMARK.md`: a step-by-step comparison plan for the review apps installed on the GitHub test repository.
+- `review-lab/`: a local Flask + MySQL web app that records human-labeled reviewer results.
 - Branches: `feature/add-priority`, `bugfix/empty-title`, `feature/due-date` and `security/input-validation` are created locally for practice.
 
 ## Start locally
@@ -19,6 +21,8 @@ python3 -c 'from src.tasks import add_task, list_tasks; add_task("Explore Codzee
 ```
 
 The project uses only the Python standard library. There is no install step.
+
+The optional reviewer-comparison dashboard uses Docker, Flask, and MySQL. Follow [review-lab/README.md](review-lab/README.md) to start it.
 
 ## Local Git practice
 
