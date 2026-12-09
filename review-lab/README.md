@@ -26,7 +26,7 @@ The app binds only to your own computer (`127.0.0.1`); it has no sign-in and is 
 
 ## What to do in the app
 
-1. Open a test PR in GitHub that includes `benchmark_fixtures/targets.py`.
+1. Open a test PR in GitHub that includes `benchmark_fixtures/targets.py` with all twelve static practice cases.
 2. Wait for the installed reviewers to finish. Record results separately for Codzee, CodeRabbit, Qodo, Greptile, Bito, CodeAnt, SonarQube Cloud, and Sourcery.
 3. For each tool and case, decide whether the registered target was found. Count other findings as **additional valid** only after checking the code yourself. Count **false positives** only when the comment is not a real defect or useful review suggestion. Duplicates are separate from false positives.
 4. Give actionability and explanation clarity a 1–5 score; record time-to-review if you tracked it.

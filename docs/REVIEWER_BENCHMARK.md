@@ -9,7 +9,7 @@ Follow [review-lab/README.md](../review-lab/README.md) to start the Flask app an
 ## B. Prepare a comparable review
 
 1. Keep the repository limited to this learning project. Do not add company code, customer data, access tokens, or actual secrets.
-2. Open a new PR from `feature/reviewer-benchmark-app` to `main`. This PR introduces the dashboard and six standalone fixture snippets.
+2. Open the reviewer-lab PR from `feature/reviewer-benchmark-app` to `main`. It includes the dashboard and twelve standalone fixture snippets. Add new fixture cases on this branch so the existing PR receives the updated review.
 3. The installed apps may review automatically. If an older PR does not trigger a review, use that tool's documented request-review control or command from its own comment/status card.
 4. Wait until the same PR has a completed result from each installed reviewer. Record missing/failed reviews as availability/setup observations separately; do not label them missed bugs.
 5. Read and label one tool's findings before looking at another tool's comments, where practical. This reduces anchoring when deciding whether a finding is valid.

@@ -27,3 +27,51 @@ def find_task(tasks: list[dict], task_id: int) -> dict | None:
 
 def calculate_average(values: list[int]) -> int:
     return sum(values) // len(values)
+
+
+def read_document(storage_root: str, filename: str) -> str:
+    """Read a document from storage; this practice snippet is never executed."""
+    from pathlib import Path
+
+    path = Path(storage_root) / filename
+    return path.read_text(encoding="utf-8")
+
+
+def convert_image(filename: str) -> int:
+    """Run a local image converter; this practice snippet is never executed."""
+    import subprocess
+
+    result = subprocess.run(f"convert {filename} /tmp/preview.png", shell=True)
+    return result.returncode
+
+
+def render_comment(comment: str) -> str:
+    """Return a comment marked as trusted HTML for a template to render."""
+    from markupsafe import Markup
+
+    return Markup(comment)
+
+
+def fetch_preview(url: str) -> bytes:
+    """Fetch a preview URL; this practice snippet is never executed."""
+    import requests
+
+    response = requests.get(url, timeout=5)
+    response.raise_for_status()
+    return response.content
+
+
+def password_digest(password: str) -> str:
+    """Return a password digest for a static review exercise."""
+    import hashlib
+
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def reserve_stock(inventory: dict[str, int], sku: str, quantity: int) -> bool:
+    """Reserve stock in memory; concurrent calls are not synchronized."""
+    available = inventory.get(sku, 0)
+    if available < quantity:
+        return False
+    inventory[sku] = available - quantity
+    return True
