@@ -2,13 +2,14 @@ import csv
 import io
 import json
 import os
+import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, Response, flash, redirect, render_template, request, url_for
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, inspect, text
 from urllib.parse import urlparse
 
 from seed_data import TOOLS
@@ -17,9 +18,10 @@ GROUND_TRUTH_PATH = Path(__file__).with_name("ground_truth.json")
 if not GROUND_TRUTH_PATH.exists():
     raise RuntimeError("Missing local ground_truth.json. Copy it from your original working folder; never commit or upload it.")
 CASES = json.loads(GROUND_TRUTH_PATH.read_text(encoding="utf-8"))
+SUITES = {"security": "SEC-", "mixed": "CASE-"}
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "local-change-me")
+app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY") or secrets.token_urlsafe(32)
 app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://review_lab:review_lab_local_only@127.0.0.1:3306/review_lab?charset=utf8mb4",
@@ -57,9 +59,9 @@ class ReviewRun(db.Model):
     false_positives = db.Column(db.Integer, nullable=False, default=0)
     duplicates = db.Column(db.Integer, nullable=False, default=0)
     duration_seconds = db.Column(db.Integer, nullable=True)
-    actionability = db.Column(db.Integer, nullable=False)
-    clarity = db.Column(db.Integer, nullable=False)
-    severity_accuracy = db.Column(db.Integer, nullable=False)
+    actionability = db.Column(db.Integer, nullable=True)
+    clarity = db.Column(db.Integer, nullable=True)
+    severity_accuracy = db.Column(db.Integer, nullable=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     tool = db.relationship("ReviewTool")
@@ -86,20 +88,25 @@ def seed_database():
 
 
 def score_for(tool, cases, runs):
-    tool_runs = [run for run in runs if run.tool_id == tool.id]
+    case_ids = {case.id for case in cases}
+    tool_runs = [run for run in runs if run.tool_id == tool.id and run.case_id in case_ids]
+    total_cases = len(cases)
+    cases_scored = len({run.case_id for run in tool_runs})
     if not tool_runs:
-        return {"tool": tool, "count": 0, "precision": None, "recall": None, "f1": None, "avg_rating": None, "avg_duration": None, "runs": []}
+        return {"tool": tool, "count": 0, "total_cases": total_cases, "precision": None, "recall": None, "f1": None, "avg_rating": None, "avg_duration": None, "runs": []}
     tp = sum(int(run.expected_found) + run.additional_valid for run in tool_runs)
     fp = sum(run.false_positives for run in tool_runs)
-    expected = len(tool_runs)
     precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = sum(int(run.expected_found) for run in tool_runs) / expected
-    f1 = (2 * precision * recall / (precision + recall)) if precision + recall else 0.0
-    rating = sum((run.actionability + run.clarity + run.severity_accuracy) / 3 for run in tool_runs) / len(tool_runs)
+    complete = total_cases > 0 and cases_scored == total_cases
+    recall = sum(int(run.expected_found) for run in tool_runs) / total_cases if complete else None
+    f1 = (2 * precision * recall / (precision + recall)) if recall is not None and precision + recall else (0.0 if recall == 0 else None)
+    rating_values = [value for run in tool_runs for value in (run.actionability, run.clarity, run.severity_accuracy) if value is not None]
+    rating = sum(rating_values) / len(rating_values) if rating_values else None
     durations = [run.duration_seconds for run in tool_runs if run.duration_seconds is not None]
     return {
         "tool": tool,
-        "count": len(tool_runs),
+        "count": cases_scored,
+        "total_cases": total_cases,
         "precision": precision,
         "recall": recall,
         "f1": f1,
@@ -111,21 +118,30 @@ def score_for(tool, cases, runs):
 
 @app.get("/")
 def dashboard():
+    suite = request.args.get("suite", "security")
+    if suite not in SUITES:
+        suite = "security"
     tools = ReviewTool.query.order_by(ReviewTool.name).all()
-    cases = BenchmarkCase.query.order_by(BenchmarkCase.key).all()
-    runs = ReviewRun.query.all()
+    prefix = SUITES[suite]
+    cases = [case for case in BenchmarkCase.query.order_by(BenchmarkCase.key).all() if case.key.startswith(prefix)]
+    case_ids = {case.id for case in cases}
+    runs = ReviewRun.query.filter(ReviewRun.case_id.in_(case_ids)).all() if case_ids else []
     scores = [score_for(tool, cases, runs) for tool in tools]
-    return render_template("dashboard.html", tools=tools, cases=cases, scores=scores, runs=sorted(runs, key=lambda run: run.created_at, reverse=True))
+    return render_template("dashboard.html", tools=tools, cases=cases, scores=scores, runs=sorted(runs, key=lambda run: run.created_at, reverse=True), suite=suite)
 
 
 @app.get("/export.csv")
 def export_csv():
+    suite = request.args.get("suite", "security")
+    prefix = SUITES.get(suite, SUITES["security"])
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["tool", "case", "category", "expected_found", "additional_valid", "false_positives", "duplicates", "duration_seconds", "actionability", "clarity", "severity_accuracy", "pr_url", "notes"])
-    for run in ReviewRun.query.order_by(ReviewRun.created_at).all():
-        writer.writerow([run.tool.name, run.case.key, run.case.category, run.expected_found, run.additional_valid, run.false_positives, run.duplicates, run.duration_seconds, run.actionability, run.clarity, run.severity_accuracy, run.pr_url or "", run.notes or ""])
-    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=review-lab-results.csv"})
+    runs = ReviewRun.query.order_by(ReviewRun.created_at).all()
+    for run in runs:
+        if run.case.key.startswith(prefix):
+            writer.writerow([run.tool.name, run.case.key, run.case.category, run.expected_found, run.additional_valid, run.false_positives, run.duplicates, run.duration_seconds, run.actionability or "", run.clarity or "", run.severity_accuracy or "", run.pr_url or "", run.notes or ""])
+    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename=review-lab-{suite}-results.csv"})
 
 
 @app.post("/runs")
@@ -138,9 +154,18 @@ def add_run():
         duplicates = int(request.form.get("duplicates", "0"))
         duration = request.form.get("duration_seconds", "").strip()
         duration_seconds = int(duration) if duration else None
-        actionability = int(request.form["actionability"])
-        clarity = int(request.form["clarity"])
-        severity_accuracy = int(request.form["severity_accuracy"])
+        def optional_rating(field):
+            raw = request.form.get(field, "").strip()
+            if not raw:
+                return None
+            value = int(raw)
+            if value not in range(1, 6):
+                raise ValueError("Ratings must be between 1 and 5, or left unrated.")
+            return value
+
+        actionability = optional_rating("actionability")
+        clarity = optional_rating("clarity")
+        severity_accuracy = optional_rating("severity_accuracy")
         expected_raw = request.form.get("expected_found")
         if expected_raw not in ("yes", "no"):
             raise ValueError("Choose whether the target issue was found.")
@@ -150,12 +175,14 @@ def add_run():
             parsed_url = urlparse(pr_url)
             if parsed_url.scheme != "https" or parsed_url.netloc != "github.com" or "/pull/" not in parsed_url.path:
                 raise ValueError("Use a GitHub pull request URL (https://github.com/owner/repo/pull/number).")
-        if not ReviewTool.query.get(tool_id) or not BenchmarkCase.query.get(case_id):
+        selected_suite = request.form.get("suite", "security")
+        selected_case = db.session.get(BenchmarkCase, case_id)
+        if not ReviewTool.query.get(tool_id) or selected_case is None:
             raise ValueError("Select a valid tool and benchmark case.")
+        if selected_suite not in SUITES or not selected_case.key.startswith(SUITES[selected_suite]):
+            raise ValueError("Choose a case from the selected benchmark set.")
         if min(additional_valid, false_positives, duplicates) < 0 or (duration_seconds is not None and duration_seconds < 0):
             raise ValueError("Counts and duration cannot be negative.")
-        if any(value not in range(1, 6) for value in (actionability, clarity, severity_accuracy)):
-            raise ValueError("Ratings must be between 1 and 5.")
         run = ReviewRun(
             tool_id=tool_id,
             case_id=case_id,
@@ -179,7 +206,8 @@ def add_run():
     except Exception:
         db.session.rollback()
         flash("A result already exists for this tool and case, or the database rejected the entry.", "error")
-    return redirect(url_for("dashboard"))
+    suite = request.form.get("suite", "security")
+    return redirect(url_for("dashboard", suite=suite if suite in SUITES else "security"))
 
 
 @app.post("/runs/<int:run_id>/delete")
@@ -189,12 +217,19 @@ def delete_run(run_id):
         db.session.delete(run)
         db.session.commit()
         flash("Review result deleted.", "success")
-    return redirect(url_for("dashboard"))
+    suite = request.form.get("suite", "security")
+    return redirect(url_for("dashboard", suite=suite if suite in SUITES else "security"))
 
 
 def initialize():
     with app.app_context():
         db.create_all()
+        if db.engine.dialect.name == "mysql":
+            columns = {column["name"]: column for column in inspect(db.engine).get_columns("review_run")}
+            with db.engine.begin() as connection:
+                for name in ("actionability", "clarity", "severity_accuracy"):
+                    if name in columns and not columns[name]["nullable"]:
+                        connection.execute(text(f"ALTER TABLE review_run MODIFY COLUMN {name} INTEGER NULL"))
         seed_database()
 
 
