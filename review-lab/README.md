@@ -12,7 +12,7 @@ A local Flask + MySQL dashboard for a small, repeatable comparison of the GitHub
    cp .env.example .env
    ```
 
-3. Keep the provided `ground_truth.json` file in this folder. It is intentionally excluded from Git so the expected findings are not visible in the GitHub review PR. Do not upload or share this file with the review apps.
+3. Keep your private `ground_truth.json` file in this folder. It is intentionally excluded from Git so the expected findings are not visible in the GitHub review PR. The local copy for this benchmark must include the `SEC-01` through `SEC-12` records; the security benchmark entries have been added to this working copy. If setting up another machine, transfer the answer key privately, never through GitHub or a review app.
 4. Start MySQL and the web app:
 
    ```sh
@@ -26,11 +26,12 @@ The app binds only to your own computer (`127.0.0.1`); it has no sign-in and is 
 
 ## What to do in the app
 
-1. Open a test PR in GitHub that includes either `benchmark_fixtures/targets.py` for the original mixed cases or `benchmark_fixtures/security_targets.py` for the security-only set of twelve cases. Keep each comparison on one commit so every reviewer sees the same code.
+1. Use the Security cases or Mixed cases selector to choose the set to score. The security set is selected by default. PR #6 contains the full security fixture file in its diff. If you run another round after that file has reached the base branch, create a fresh test branch from a base without the fixture and add a fresh copy under a new filename so reviewers see the complete fixture diff again.
 2. Wait for the installed reviewers to finish. Record results separately for Codzee, CodeRabbit, Qodo, Greptile, Bito, CodeAnt, SonarQube Cloud, and Sourcery.
-3. For each tool and case, decide whether the registered target was found. Count other findings as **additional valid** only after checking the code yourself. Count **false positives** only when the comment is not a real defect or useful review suggestion. Duplicates are separate from false positives.
-4. Give actionability and explanation clarity a 1–5 score; record time-to-review if you tracked it.
-5. Use the CSV export to share the results with your mentor.
+3. For each completed scan, record one result for every case in that set. If the scan is incomplete, leave unreviewed cases unrecorded; recall and F1 stay unavailable until all cases in the set are scored. Do not count an incomplete scan as a miss.
+4. Count other findings as **additional valid** only after checking the code yourself. Count **false positives** only when the comment is not a real defect or useful review suggestion. Duplicates are separate from false positives.
+5. Rate actionability, clarity, or severity accuracy only when there is reviewer feedback to assess; leave a rating blank when there is none. Record time-to-review if you tracked it.
+6. Use the CSV export to share results for the selected set with your mentor.
 
 One result per tool/case is allowed. To replace an entry, delete it from the results log and record the corrected one.
 

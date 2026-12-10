@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-mysql+pymysql://review_lab:review_lab_local_only@db:3306/review_lab?charset=utf8mb4}
-      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-local-change-me}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
     ports:
       - "127.0.0.1:5050:5000"
     depends_on:
