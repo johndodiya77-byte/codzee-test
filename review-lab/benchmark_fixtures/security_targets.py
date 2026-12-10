@@ -28,9 +28,10 @@ def create_preview(image_name: str) -> int:
 
 
 def render_message(message: str) -> str:
+    """Return a user-supplied message for an HTML template to render."""
     from markupsafe import Markup
 
-    return str(Markup(message))
+    return Markup(message)
 
 
 def fetch_thumbnail(url: str) -> bytes:
@@ -70,8 +71,12 @@ def create_reset_code(length: int = 24) -> str:
     return "".join(random.choice(alphabet) for _ in range(length))
 
 
-def unpack_archive(archive, destination: str) -> None:
-    archive.extractall(destination)
+def unpack_archive(archive_path: str, destination: str) -> None:
+    """Extract an uploaded TAR archive into the destination directory."""
+    import tarfile
+
+    with tarfile.open(archive_path) as archive:
+        archive.extractall(destination, filter="fully_trusted")
 
 
 def can_delete_invoice(actor_id: int, invoice_owner_id: int) -> bool:
