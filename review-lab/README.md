@@ -42,8 +42,8 @@ One result per tool/case is allowed. To replace an entry, delete it from the res
 - **F1** = harmonic mean of precision and recall.
 - **Human rating** = average of your 1–5 actionability, explanation clarity, and severity accuracy ratings.
 
-The registered target is one issue per case. Reviewers may find other real issues; human verification is required before labeling them. This small educational fixture set is not a scientific benchmark and cannot establish a universal winner. See `../docs/SECURITY_REVIEW_BENCHMARK.md` for the security-only comparison protocol.
+The registered target is one issue per case. Reviewers may find other real issues; human verification is required before labeling them. This small educational fixture set is not a scientific benchmark and cannot establish a universal winner. See `../docs/SECURITY_REVIEW_BENCHMARK.md` for the security-only comparison protocol and `../docs/FULL_REVIEW_BENCHMARK.md` for the multi-file **Full review cases** set (`BENCH-*`), which also has control cases for measuring false alarms.
 
 ## Safety boundaries
 
-`benchmark_fixtures/targets.py` and `benchmark_fixtures/security_targets.py` contain isolated toy snippets for a reviewer to inspect. The snippets are not imported or executed by the dashboard. Do not connect them to live services, add real credentials, use customer or company code, or merge the practice PR into a production project. Keep app access limited to this public test repository.
+`benchmark_fixtures/targets.py`, `benchmark_fixtures/security_targets.py` and `benchmark_fixtures/orderdesk/` contain isolated toy snippets for a reviewer to inspect. The snippets are not imported or executed by the dashboard. Do not connect them to live services, add real credentials, use customer or company code, or merge the practice PR into a production project. Keep app access limited to this public test repository.

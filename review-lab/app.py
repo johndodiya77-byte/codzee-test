@@ -14,11 +14,15 @@ from urllib.parse import urlparse
 
 from seed_data import TOOLS
 
-GROUND_TRUTH_PATH = Path(__file__).with_name("ground_truth.json")
+# Tests point REVIEW_LAB_GROUND_TRUTH at a synthetic answer key so the private one is never read.
+GROUND_TRUTH_PATH = Path(os.getenv("REVIEW_LAB_GROUND_TRUTH") or Path(__file__).with_name("ground_truth.json"))
 if not GROUND_TRUTH_PATH.exists():
-    raise RuntimeError("Missing local ground_truth.json. Copy it from your original working folder; never commit or upload it.")
+    raise RuntimeError(f"Missing answer key {GROUND_TRUTH_PATH.name}. Copy it from your original working folder; never commit or upload it.")
 CASES = json.loads(GROUND_TRUTH_PATH.read_text(encoding="utf-8"))
-SUITES = {"security": "SEC-", "mixed": "CASE-"}
+SUITES = {"security": "SEC-", "mixed": "CASE-", "full": "BENCH-"}
+SUITE_LABELS = {"security": "security", "mixed": "mixed", "full": "full code review"}
+# Control cases contain no defect; they measure false alarms and are excluded from recall.
+CONTROL_CATEGORY = "Control (no defect)"
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY") or secrets.token_urlsafe(32)
@@ -90,15 +94,21 @@ def seed_database():
 def score_for(tool, cases, runs):
     case_ids = {case.id for case in cases}
     tool_runs = [run for run in runs if run.tool_id == tool.id and run.case_id in case_ids]
+    control_ids = {case.id for case in cases if case.category == CONTROL_CATEGORY}
     total_cases = len(cases)
+    target_cases = total_cases - len(control_ids)
     cases_scored = len({run.case_id for run in tool_runs})
     if not tool_runs:
-        return {"tool": tool, "count": 0, "total_cases": total_cases, "precision": None, "recall": None, "f1": None, "avg_rating": None, "avg_duration": None, "runs": []}
-    tp = sum(int(run.expected_found) + run.additional_valid for run in tool_runs)
+        return {"tool": tool, "count": 0, "total_cases": total_cases, "precision": None, "recall": None, "f1": None, "control_false_alarms": None, "avg_rating": None, "avg_duration": None, "runs": []}
+    target_runs = [run for run in tool_runs if run.case_id not in control_ids]
+    found = sum(int(run.expected_found) for run in target_runs)
+    tp = found + sum(run.additional_valid for run in tool_runs)
     fp = sum(run.false_positives for run in tool_runs)
     precision = tp / (tp + fp) if tp + fp else 0.0
-    complete = total_cases > 0 and cases_scored == total_cases
-    recall = sum(int(run.expected_found) for run in tool_runs) / total_cases if complete else None
+    complete = target_cases > 0 and cases_scored == total_cases
+    recall = found / target_cases if complete else None
+    control_runs = [run for run in tool_runs if run.case_id in control_ids]
+    control_false_alarms = sum(run.false_positives for run in control_runs) if control_runs else None
     f1 = (2 * precision * recall / (precision + recall)) if recall is not None and precision + recall else (0.0 if recall == 0 else None)
     rating_values = [value for run in tool_runs for value in (run.actionability, run.clarity, run.severity_accuracy) if value is not None]
     rating = sum(rating_values) / len(rating_values) if rating_values else None
@@ -110,6 +120,7 @@ def score_for(tool, cases, runs):
         "precision": precision,
         "recall": recall,
         "f1": f1,
+        "control_false_alarms": control_false_alarms,
         "avg_rating": rating,
         "avg_duration": round(sum(durations) / len(durations)) if durations else None,
         "runs": sorted(tool_runs, key=lambda run: run.created_at, reverse=True),
@@ -127,7 +138,8 @@ def dashboard():
     case_ids = {case.id for case in cases}
     runs = ReviewRun.query.filter(ReviewRun.case_id.in_(case_ids)).all() if case_ids else []
     scores = [score_for(tool, cases, runs) for tool in tools]
-    return render_template("dashboard.html", tools=tools, cases=cases, scores=scores, runs=sorted(runs, key=lambda run: run.created_at, reverse=True), suite=suite)
+    has_controls = any(case.category == CONTROL_CATEGORY for case in cases)
+    return render_template("dashboard.html", tools=tools, cases=cases, scores=scores, runs=sorted(runs, key=lambda run: run.created_at, reverse=True), suite=suite, suite_label=SUITE_LABELS[suite], has_controls=has_controls, control_category=CONTROL_CATEGORY)
 
 
 @app.get("/export.csv")
@@ -181,6 +193,8 @@ def add_run():
             raise ValueError("Select a valid tool and benchmark case.")
         if selected_suite not in SUITES or not selected_case.key.startswith(SUITES[selected_suite]):
             raise ValueError("Choose a case from the selected benchmark set.")
+        if selected_case.category == CONTROL_CATEGORY:
+            expected_found = False
         if min(additional_valid, false_positives, duplicates) < 0 or (duration_seconds is not None and duration_seconds < 0):
             raise ValueError("Counts and duration cannot be negative.")
         run = ReviewRun(

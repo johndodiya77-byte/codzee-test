@@ -15,10 +15,10 @@
     <section class="hero">
       <div>
         <p class="eyebrow">CODE REVIEW TOOL COMPARISON</p>
-        <h1>{{ 'Compare security review quality' if suite == 'security' else 'Compare mixed review quality' }}</h1>
+        <h1>Compare {{ suite_label }} quality</h1>
         <p class="lede">Record what each reviewer catches, what it misses, and how useful its feedback is. Human-check every finding before scoring it.</p>
       </div>
-      <div class="hero-count"><strong>{{ cases|length }}</strong><span>{{ suite }} cases</span></div>
+      <div class="hero-count"><strong>{{ cases|length }}</strong><span>{{ suite_label }} cases</span></div>
     </section>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -28,13 +28,14 @@
     <nav class="suite-tabs" aria-label="Benchmark set">
       <a class="{{ 'active' if suite == 'security' else '' }}" href="{{ url_for('dashboard', suite='security') }}">Security cases</a>
       <a class="{{ 'active' if suite == 'mixed' else '' }}" href="{{ url_for('dashboard', suite='mixed') }}">Mixed cases</a>
+      <a class="{{ 'active' if suite == 'full' else '' }}" href="{{ url_for('dashboard', suite='full') }}">Full review cases</a>
     </nav>
 
     <section class="panel">
       <div class="section-heading"><div><p class="eyebrow">01 · SCORECARD</p><h2>Reviewer results</h2></div><div class="heading-actions"><span class="muted">Higher precision and recall are better</span><a class="export-link" href="{{ url_for('export_csv', suite=suite) }}">Export CSV</a></div></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Tool</th><th>Cases scored</th><th>Precision</th><th>Recall</th><th>F1</th><th>Avg. human rating</th><th>Avg. review time</th></tr></thead>
+          <thead><tr><th>Tool</th><th>Cases scored</th><th>Precision</th><th>Recall</th><th>F1</th>{% if has_controls %}<th>Control false alarms</th>{% endif %}<th>Avg. human rating</th><th>Avg. review time</th></tr></thead>
           <tbody>
           {% for score in scores %}
             <tr>
@@ -43,6 +44,7 @@
               <td>{% if score.precision is not none %}{{ (score.precision * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
               <td>{% if score.recall is not none %}{{ (score.recall * 100)|round|int }}%{% else %}<span class="muted" title="Record every case for this tool to calculate recall">Incomplete</span>{% endif %}</td>
               <td>{% if score.f1 is not none %}{{ (score.f1 * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+              {% if has_controls %}<td>{% if score.control_false_alarms is not none %}{{ score.control_false_alarms }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
               <td>{% if score.avg_rating is not none %}{{ score.avg_rating|round(1) }} / 5{% else %}<span class="muted">—</span>{% endif %}</td>
               <td>{% if score.avg_duration is not none %}{{ score.avg_duration }} sec{% else %}<span class="muted">—</span>{% endif %}</td>
             </tr>
@@ -50,7 +52,7 @@
           </tbody>
         </table>
       </div>
-      <p class="table-note">Precision treats confirmed expected/additional findings as true positives and adjudicated false alarms as false positives. Recall and F1 appear only after every case in this set is recorded for a tool; partial reviews cannot appear to have perfect recall. Blank ratings mean there was no reviewer feedback to rate.</p>
+      <p class="table-note">Precision treats confirmed expected/additional findings as true positives and adjudicated false alarms as false positives. Recall and F1 appear only after every case in this set is recorded for a tool; partial reviews cannot appear to have perfect recall. Blank ratings mean there was no reviewer feedback to rate.{% if has_controls %} Control cases contain no defect: they are left out of recall, and every finding a tool reports on them is a false alarm (lower is better).{% endif %}</p>
     </section>
 
     <div class="columns">
@@ -76,7 +78,7 @@
           <label>Reviewer tool<select name="tool_id" required><option value="">Choose a tool</option>{% for tool in tools %}<option value="{{ tool.id }}">{{ tool.name }}</option>{% endfor %}</select></label>
           <label>Benchmark case<select name="case_id" required><option value="">Choose a case</option>{% for case in cases %}<option value="{{ case.id }}">{{ case.key }} · {{ case.title }}</option>{% endfor %}</select></label>
           <label>GitHub PR link <span class="optional">optional</span><input name="pr_url" type="url" placeholder="https://github.com/owner/repo/pull/123"></label>
-          <fieldset><legend>Did the tool find the registered target issue?</legend><label class="radio"><input type="radio" name="expected_found" value="yes" required> Yes</label><label class="radio"><input type="radio" name="expected_found" value="no"> No</label></fieldset>
+          <fieldset><legend>Did the tool find the registered target issue?{% if has_controls %} <span class="optional">choose No for control cases</span>{% endif %}</legend><label class="radio"><input type="radio" name="expected_found" value="yes" required> Yes</label><label class="radio"><input type="radio" name="expected_found" value="no"> No</label></fieldset>
           <div class="form-grid">
             <label>Other valid findings<input name="additional_valid" type="number" min="0" value="0" required><small>Count only after human verification</small></label>
             <label>False alarms<input name="false_positives" type="number" min="0" value="0" required><small>Not a real defect or useful suggestion</small></label>
